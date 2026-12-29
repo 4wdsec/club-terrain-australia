@@ -39,12 +39,13 @@ or use the downloader below. GitHub's source ZIP contains only repository files.
 
 ### Download with Python 3
 
-[**Download the Python script**](https://raw.githubusercontent.com/4wdsec/club-terrain-australia/main/download.py) · [View the script on GitHub](download.py)
+[**Download the Python script**](https://raw.githubusercontent.com/4wdsec/club-terrain-australia/main/download_terrain.py) · [View the script on GitHub](download_terrain.py)
 
-1. Save `download.py` in its own folder. If the link opens as text, use
+1. Save `download_terrain.py` in your chosen folder. You can keep all three
+   downloaders together. If the link opens as text, use
    **Save Link As** or open the script on GitHub and choose **Download raw file**.
-2. Open a terminal in that folder. Run `python3 download.py` on macOS or Linux,
-   or `py -3 download.py` on Windows. No additional Python packages are needed.
+2. Open a terminal in that folder. Run `python3 download_terrain.py` on macOS or Linux,
+   or `py -3 download_terrain.py` on Windows. No additional Python packages are needed.
 3. The script verifies each part and saves `relief.pmtiles` and `contours.pmtiles` in a subfolder named
    after the release tag.
 
@@ -59,7 +60,8 @@ download a newer release.
 #!/usr/bin/env python3
 """Download and verify the Australian terrain archives (about 5 GB).
 
-Run in an empty folder. Rerun in the same folder to resume the pinned release.
+The three Australian data downloaders can share one folder.
+Run this script again in the same folder to resume the pinned release.
 See https://github.com/4wdsec/club-terrain-australia for data credits and usage.
 """
 
