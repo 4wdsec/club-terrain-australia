@@ -37,71 +37,107 @@ or use the downloader below. GitHub's source ZIP contains only repository files.
 
 > **Using the Club Membership Management plugin?** As a site administrator, set the public terrain repository to `4wdsec/club-terrain-australia` using `FWD_NATIONAL_TERRAIN_RELEASE_REPO`, then choose **Activity Settings → Route planner · Australian terrain → Install Australian terrain**. You can skip the manual steps below.
 
-<details>
-<summary><strong>Download, verify and assemble with Python 3</strong></summary>
+### Download with Python 3
 
-Save the following as `download.py` in an empty folder. Run `python3 download.py`
-on macOS or Linux, or `py -3 download.py` on Windows. It uses the standard library.
-Run it again in the same folder to resume. The saved `terrain.json` pins the
-release. Use a new folder for a newer release.
+[**Download the Python script**](https://raw.githubusercontent.com/4wdsec/club-terrain-australia/main/download.py) · [View the script on GitHub](download.py)
+
+1. Save `download.py` in its own folder. If the link opens as text, use
+   **Save Link As** or open the script on GitHub and choose **Download raw file**.
+2. Open a terminal in that folder. Run `python3 download.py` on macOS or Linux,
+   or `py -3 download.py` on Windows. No additional Python packages are needed.
+3. The script verifies each part and saves `relief.pmtiles` and `contours.pmtiles` in a subfolder named
+   after the release tag.
+
+Run the same command again to resume an interrupted download. Keep
+`terrain.json` and the release folder together. Start in a new folder to
+download a newer release.
+
+<details>
+<summary>Show the Python script</summary>
 
 ```python
-import hashlib, json, re
+#!/usr/bin/env python3
+"""Download and verify the Australian terrain archives (about 5 GB).
+
+Run in an empty folder. Rerun in the same folder to resume the pinned release.
+See https://github.com/4wdsec/club-terrain-australia for data credits and usage.
+"""
+
+import argparse
+import hashlib
+import json
+import re
 from pathlib import Path
 from urllib.request import urlopen
 
-base = "https://github.com/4wdsec/club-terrain-australia/releases"
-manifest = Path("terrain.json")
-if not manifest.exists():
-    with urlopen(f"{base}/latest/download/{manifest}", timeout=60) as response:
-        manifest.write_bytes(response.read())
+BASE = "https://github.com/4wdsec/club-terrain-australia/releases"
 
-m = json.loads(manifest.read_bytes())
-tag = m["release"]
-if m["schema"] != 2 or not re.fullmatch(r"terrain-au-[0-9]{14}", tag):
-    raise ValueError("Unexpected release or manifest schema")
-folder = Path(tag)
-folder.mkdir(exist_ok=True)
 
-def fetch(name, size, digest):
+def fetch(tag, name, size, digest):
     print("Downloading", name, flush=True)
-    with urlopen(f"{base}/download/{tag}/{name}", timeout=120) as response:
+    with urlopen(f"{BASE}/download/{tag}/{name}", timeout=120) as response:
         data = response.read(size + 1)
     if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
         raise ValueError(f"Size or SHA-256 mismatch for {name}")
     return data
 
-chunk = 8 * 1024 * 1024
-files = [("relief.pmtiles", m["relief_bytes"]),
-         ("contours.pmtiles", m["bytes"] - m["relief_bytes"])]
-digests = m["sha256"]
-if sum((size + chunk - 1) // chunk for _, size in files) != len(digests):
-    raise ValueError("Unexpected part count")
 
-i = 0
-for name, size in files:
-    target = folder / name
-    partial = folder / (name + ".partial")
-    complete = target.exists()
-    path = target if complete else partial
-    with path.open("rb" if complete else "a+b") as out:
-        for offset in range(0, size, chunk):
-            n = min(chunk, size - offset)
-            out.seek(offset)
-            data = out.read(n)
-            if len(data) != n or hashlib.sha256(data).hexdigest() != digests[i]:
-                if complete:
-                    raise ValueError(f"Existing file failed verification: {path}")
-                data = fetch(f"terrain-{i:04d}.part", n, digests[i])
-                out.truncate(offset)
+def main():
+    manifest = Path("terrain.json")
+    if not manifest.exists():
+        with urlopen(f"{BASE}/latest/download/{manifest}", timeout=60) as response:
+            raw = response.read()
+        json.loads(raw)
+        manifest.write_bytes(raw)
+
+    m = json.loads(manifest.read_bytes())
+    tag = m["release"]
+    if m["schema"] != 2 or not re.fullmatch(r"terrain-au-[0-9]{14}", tag):
+        raise ValueError("Unexpected release or manifest schema")
+    folder = Path(tag)
+    folder.mkdir(exist_ok=True)
+
+    chunk = 8 * 1024 * 1024
+    files = [("relief.pmtiles", m["relief_bytes"]),
+             ("contours.pmtiles", m["bytes"] - m["relief_bytes"])]
+    digests = m["sha256"]
+    if sum((size + chunk - 1) // chunk for _, size in files) != len(digests):
+        raise ValueError("Unexpected part count")
+
+    i = 0
+    for name, size in files:
+        target = folder / name
+        partial = folder / (name + ".partial")
+        complete = target.exists()
+        path = target if complete else partial
+        with path.open("rb" if complete else "a+b") as out:
+            for offset in range(0, size, chunk):
+                n = min(chunk, size - offset)
                 out.seek(offset)
-                out.write(data)
-            i += 1
-    if path.stat().st_size != size:
-        raise ValueError(f"Final verification failed for {path}")
-    if not complete:
-        partial.rename(target)
-    print("Verified", target)
+                data = out.read(n)
+                if len(data) != n or hashlib.sha256(data).hexdigest() != digests[i]:
+                    if complete:
+                        raise ValueError(f"Existing file failed verification: {path}")
+                    data = fetch(tag, f"terrain-{i:04d}.part", n, digests[i])
+                    out.truncate(offset)
+                    out.seek(offset)
+                    out.write(data)
+                i += 1
+        if path.stat().st_size != size:
+            raise ValueError(f"Final verification failed for {path}")
+        if not complete:
+            partial.rename(target)
+        print("Verified", target)
+
+
+if __name__ == "__main__":
+    argparse.ArgumentParser(description=__doc__).parse_args()
+    try:
+        main()
+    except KeyboardInterrupt:
+        raise SystemExit("Stopped. Run again in this folder to resume.") from None
+    except (OSError, ValueError, KeyError) as error:
+        raise SystemExit(f"Download stopped: {error}") from None
 ```
 
 </details>
